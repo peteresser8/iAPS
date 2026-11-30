@@ -96,6 +96,86 @@ final class AIFoodAnalysisTests: XCTestCase {
         XCTAssertFalse(prompt.responseSchema.languageInstruction.isEmpty)
     }
 
+    func testCustomProviderSelectionsRoundTrip() {
+        XCTAssertEqual(ImageSearchProvider.resolve(rawValue: "aiModel/custom"), .aiModel(.custom))
+        XCTAssertEqual(AITextProvider.resolve(rawValue: "aiModel/custom"), .aiModel(.custom))
+        XCTAssertTrue(ImageSearchProvider.allCases.contains(.aiModel(.custom)))
+        XCTAssertTrue(AITextProvider.allCases.contains(.aiModel(.custom)))
+    }
+
+    func testCustomEndpointValidation() {
+        XCTAssertNotNil(CustomAIProtocol.validURL(" https://example.com/v1/messages ", apiKey: "key"))
+        XCTAssertNotNil(CustomAIProtocol.validURL("http://localhost:8080/v1/chat/completions", apiKey: ""))
+        XCTAssertNil(CustomAIProtocol.validURL("http://example.com/v1/messages", apiKey: "key"))
+        XCTAssertNil(CustomAIProtocol.validURL("https://user:password@example.com", apiKey: "key"))
+        XCTAssertNil(CustomAIProtocol.validURL("example.com/v1/messages", apiKey: ""))
+    }
+
+    func testCustomSettingsPersist() throws {
+        let suite = "AIFoodAnalysisTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.customAIURL = "https://example.com/v1/messages"
+        defaults.customAIModel = "vendor/model"
+        defaults.customAPIKey = "key"
+        defaults.customAIFormat = .anthropic
+        let reloaded = try XCTUnwrap(UserDefaults(suiteName: suite))
+        XCTAssertEqual(reloaded.customAIURL, "https://example.com/v1/messages")
+        XCTAssertEqual(reloaded.customAIModel, "vendor/model")
+        XCTAssertEqual(reloaded.customAPIKey, "key")
+        XCTAssertEqual(reloaded.customAIFormat, .anthropic)
+    }
+
+    func testCustomRequestsAndResponsesForAllFormats() throws {
+        let url = try XCTUnwrap(URL(string: "https://example.com/api"))
+        for format in CustomAIFormat.allCases {
+            let provider = CustomAIProtocol(url: url, model: "vendor/my-model", apiKey: "secret", format: format)
+            let request = try provider.buildRequest(prompt: "food", images: ["image"], responseSchema: nil, telemetryCallback: nil)
+            XCTAssertEqual(request.url, url)
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+            XCTAssertEqual(body["model"] as? String, "vendor/my-model")
+            let key = format == .responses ? "input" : "messages"
+            let messages = try XCTUnwrap(body[key] as? [[String: Any]])
+            let content = try XCTUnwrap(messages.first?["content"] as? [[String: Any]])
+            XCTAssertEqual(content.count, 2)
+
+            let response: String
+            switch format {
+            case .chatCompletions:
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
+                XCTAssertEqual(content[0]["type"] as? String, "text")
+                XCTAssertEqual((content[1]["image_url"] as? [String: String])?["url"], "data:image/jpeg;base64,image")
+                response = #"{"choices":[{"message":{"content":"answer"},"finish_reason":"stop"}]}"#
+            case .responses:
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
+                XCTAssertEqual(content[0]["type"] as? String, "input_text")
+                XCTAssertEqual(content[1]["image_url"] as? String, "data:image/jpeg;base64,image")
+                response = #"{"output_text":"answer"}"#
+            case .anthropic:
+                XCTAssertEqual(request.value(forHTTPHeaderField: "x-api-key"), "secret")
+                XCTAssertEqual(request.value(forHTTPHeaderField: "anthropic-version"), "2023-06-01")
+                XCTAssertEqual(body["max_tokens"] as? Int, 16000)
+                XCTAssertEqual((content[1]["source"] as? [String: String])?["data"], "image")
+                response = #"{"content":[{"type":"text","text":"answer"}],"stop_reason":"end_turn"}"#
+            }
+            XCTAssertEqual(try provider.extractResponse(data: Data(response.utf8), telemetryCallback: nil), "answer")
+        }
+    }
+
+    func testCustomProviderRejectsTruncatedAndErrorResponses() throws {
+        let url = try XCTUnwrap(URL(string: "https://example.com/api"))
+        let provider = CustomAIProtocol(url: url, model: "model", apiKey: "", format: .chatCompletions)
+        let request = try provider.buildRequest(prompt: "food", images: [], responseSchema: nil, telemetryCallback: nil)
+        XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+        let truncated = Data(#"{"choices":[{"message":{"content":"partial"},"finish_reason":"length"}]}"#.utf8)
+        XCTAssertThrowsError(try provider.extractResponse(data: truncated, telemetryCallback: nil))
+        let error = Data(#"{"error":{"message":"invalid model"}}"#.utf8)
+        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 400, httpVersion: nil, headerFields: nil))
+        XCTAssertThrowsError(try provider.handleErrorResponse(httpResponse: response, data: error, telemetryCallback: nil))
+    }
+
     // MARK: - Live providers (integration)
 
     func testPhotoAnalysisOnConfiguredProviders() async throws {

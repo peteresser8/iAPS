@@ -6,6 +6,10 @@ extension UserDefaults {
         case claudeAPIKey = "com.loopkit.Loop.claudeAPIKey"
         case openAIAPIKey = "com.loopkit.Loop.openAIAPIKey"
         case googleGeminiAPIKey = "com.loopkit.Loop.googleGeminiAPIKey"
+        case customAPIKey = "com.loopkit.Loop.customAIAPIKey"
+        case customAIURL = "com.loopkit.Loop.customAIURL"
+        case customAIModel = "com.loopkit.Loop.customAIModel"
+        case customAIFormat = "com.loopkit.Loop.customAIFormat"
         case usdaAPIKey = "com.loopkit.Loop.usdaAPIKey"
         case textSearchProvider = "com.loopkit.Loop.textSearchProvider"
         case barcodeSearchProvider = "com.loopkit.Loop.barcodeSearchProvider"
@@ -51,6 +55,26 @@ extension UserDefaults {
     var usdaAPIKey: String {
         get {
             string(forKey: AIKey.usdaAPIKey.rawValue) ?? ""
+        }
+
+        var customAPIKey: String {
+            get { string(forKey: AIKey.customAPIKey.rawValue) ?? "" }
+            set { set(newValue, forKey: AIKey.customAPIKey.rawValue) }
+        }
+
+        var customAIURL: String {
+            get { string(forKey: AIKey.customAIURL.rawValue) ?? "" }
+            set { set(newValue, forKey: AIKey.customAIURL.rawValue) }
+        }
+
+        var customAIModel: String {
+            get { string(forKey: AIKey.customAIModel.rawValue) ?? "" }
+            set { set(newValue, forKey: AIKey.customAIModel.rawValue) }
+        }
+
+        var customAIFormat: CustomAIFormat {
+            get { CustomAIFormat(rawValue: string(forKey: AIKey.customAIFormat.rawValue) ?? "") ?? .chatCompletions }
+            set { set(newValue.rawValue, forKey: AIKey.customAIFormat.rawValue) }
         }
         set {
             set(newValue, forKey: AIKey.usdaAPIKey.rawValue)

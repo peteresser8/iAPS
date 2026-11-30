@@ -1,5 +1,150 @@
 import Foundation
 
+enum CustomAIFormat: String, CaseIterable {
+    case chatCompletions
+    case responses
+    case anthropic
+
+    var description: String {
+        switch self {
+        case .chatCompletions: "OpenAI Chat Completions"
+        case .responses: "OpenAI Responses"
+        case .anthropic: "Anthropic Messages"
+        }
+    }
+}
+
+struct CustomAIProtocol: AIProviderProtocol {
+    let url: URL
+    let model: String
+    let apiKey: String
+    let format: CustomAIFormat
+
+    var timeoutsConfig: ModelTimeoutsConfig {
+        ModelTimeoutsConfig(requestTimeoutInterval: 120, timeoutIntervalForRequest: 150, timeoutIntervalForResource: 180)
+    }
+
+    var numberOfRetries: Int { 1 }
+
+    static func validURL(_ value: String, apiKey: String) -> URL? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              (scheme == "https" || (scheme == "http" && apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)),
+              let host = components.host, !host.isEmpty,
+              components.user == nil, components.password == nil, components.fragment == nil,
+              let url = components.url
+        else { return nil }
+        return url
+    }
+
+    func buildRequest(
+        prompt: String,
+        images: [String],
+        responseSchema _: AIResponseSchema?,
+        telemetryCallback _: ((String) -> Void)?
+    ) throws -> URLRequest {
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if !apiKey.isEmpty {
+            if format == .anthropic {
+                request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+            } else {
+                request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+            }
+        }
+        if format == .anthropic {
+            request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        }
+
+        var content: [[String: Any]]
+        var body: [String: Any] = ["model": model]
+        switch format {
+        case .chatCompletions:
+            content = [["type": "text", "text": prompt]]
+            content += images.map { ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,\($0)"]] }
+            body["messages"] = [["role": "user", "content": content]]
+        case .responses:
+            content = [["type": "input_text", "text": prompt]]
+            content += images.map { ["type": "input_image", "image_url": "data:image/jpeg;base64,\($0)"] }
+            body["input"] = [["role": "user", "content": content]]
+        case .anthropic:
+            content = [["type": "text", "text": prompt]]
+            content += images.map {
+                ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": $0]]
+            }
+            body["messages"] = [["role": "user", "content": content]]
+            body["max_tokens"] = 16000
+        }
+        do {
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        } catch {
+            throw AIFoodAnalysisError.requestCreationFailed
+        }
+        return request
+    }
+
+    func handleErrorResponse(
+        httpResponse: HTTPURLResponse,
+        data: Data,
+        telemetryCallback _: ((String) -> Void)?
+    ) throws {
+        guard (200 ..< 300).contains(httpResponse.statusCode) else {
+            if httpResponse.statusCode == 429 {
+                throw AIFoodAnalysisError.rateLimitExceeded(provider: "Custom Provider")
+            }
+            if let payload = try? JSONDecoder().decode(CustomErrorResponse.self, from: data),
+               let message = payload.error?.message, !message.isEmpty
+            {
+                throw AIFoodAnalysisError.customError("Custom provider rejected the request: \(message)")
+            }
+            throw AIFoodAnalysisError.apiError(httpResponse.statusCode)
+        }
+    }
+
+    func extractResponse(data: Data, telemetryCallback: ((String) -> Void)?) throws -> String {
+        switch format {
+        case .responses:
+            return try OpenAIProtocol(model: .defaultModel, apiKey: apiKey)
+                .extractResponse(data: data, telemetryCallback: telemetryCallback)
+        case .anthropic:
+            return try ClaudeProtocol(model: .defaultModel, apiKey: apiKey)
+                .extractResponse(data: data, telemetryCallback: telemetryCallback)
+        case .chatCompletions:
+            let response: CustomChatResponse
+            do {
+                response = try JSONDecoder().decode(CustomChatResponse.self, from: data)
+            } catch {
+                debug(.service, "Failed to decode custom provider response: \(error)")
+                throw AIFoodAnalysisError.responseParsingFailed
+            }
+            guard let choice = response.choices.first else { throw AIFoodAnalysisError.responseParsingFailed }
+            if choice.finish_reason == "length" {
+                throw AIFoodAnalysisError.customError("The custom provider response was cut off. Please try again.")
+            }
+            guard let content = choice.message.content, !content.isEmpty else {
+                throw AIFoodAnalysisError.responseParsingFailed
+            }
+            return content
+        }
+    }
+}
+
+private struct CustomErrorResponse: Decodable {
+    struct APIError: Decodable { let message: String? }
+    let error: APIError?
+}
+
+private struct CustomChatResponse: Decodable {
+    struct Choice: Decodable {
+        struct Message: Decodable { let content: String? }
+        let message: Message
+        let finish_reason: String?
+    }
+    let choices: [Choice]
+}
+
 struct OpenAIProtocol: AIProviderProtocol {
     private let apiURL = URL(string: "https://api.openai.com/v1/responses")!
 

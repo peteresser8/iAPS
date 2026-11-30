@@ -12,6 +12,10 @@ struct FoodSearchSettingsView: View {
     @State private var claudeKey: String = ""
     @State private var openAIKey: String = ""
     @State private var googleGeminiKey: String = ""
+    @State private var customKey: String = ""
+    @State private var customURL: String = ""
+    @State private var customModel: String = ""
+    @State private var customFormat: CustomAIFormat = .chatCompletions
     @State private var usdaKey: String = ""
 
     @State private var photoLibraryAuthStatus: PHAuthorizationStatus = .notDetermined
@@ -20,6 +24,7 @@ struct FoodSearchSettingsView: View {
     @State private var showClaudeKey: Bool = false
     @State private var showOpenAIKey: Bool = false
     @State private var showGoogleGeminiKey: Bool = false
+    @State private var showCustomKey: Bool = false
     @State private var showUSDAKey: Bool = false
 
     @State private var imageSearchProvider: ImageSearchProvider = .defaultProvider
@@ -276,6 +281,33 @@ struct FoodSearchSettingsView: View {
                     }
 
                     Section(
+                        header: Text("Custom AI Provider"),
+                        footer: Text(
+                            "Enter the full endpoint URL, including its path (for example, https://example.com/v1/chat/completions), and select Custom Provider above. API keys require HTTPS. HTTP sends food data unencrypted. The model must follow the requested JSON format; image analysis also requires vision support."
+                        )
+                    ) {
+                        Picker("API format", selection: $customFormat) {
+                            ForEach(CustomAIFormat.allCases, id: \.self) { format in
+                                Text(format.description).tag(format)
+                            }
+                        }
+                        TextField("Endpoint URL", text: $customURL)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        TextField("Model ID", text: $customModel)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        APIKeyRow(
+                            label: "Custom API Key",
+                            hint: "Optional if your provider does not require authentication.",
+                            placeholder: "Enter your custom API key",
+                            text: $customKey,
+                            isVisible: $showCustomKey
+                        )
+                    }
+
+                    Section(
                         header: Text("Localization"),
                         footer: Text(
                             "Choose a specific language and region for AI output."
@@ -475,6 +507,10 @@ struct FoodSearchSettingsView: View {
         claudeKey = ConfigurableFoodAnalysisService.shared.getAPIKey(for: .claude) ?? ""
         openAIKey = ConfigurableFoodAnalysisService.shared.getAPIKey(for: .openAI) ?? ""
         googleGeminiKey = ConfigurableFoodAnalysisService.shared.getAPIKey(for: .gemini) ?? ""
+        customKey = UserDefaults.standard.customAPIKey
+        customURL = UserDefaults.standard.customAIURL
+        customModel = UserDefaults.standard.customAIModel
+        customFormat = UserDefaults.standard.customAIFormat
         usdaKey = UserDefaults.standard.usdaAPIKey
 
         preferredLanguage = UserDefaults.standard.userPreferredLanguageForAI ?? ""
@@ -497,6 +533,10 @@ struct FoodSearchSettingsView: View {
         aiService.setAPIKey(claudeKey, for: .claude)
         aiService.setAPIKey(openAIKey, for: .openAI)
         aiService.setAPIKey(googleGeminiKey, for: .gemini)
+        aiService.setAPIKey(customKey, for: .custom)
+        UserDefaults.standard.customAIURL = customURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.customAIModel = customModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.customAIFormat = customFormat
         UserDefaults.standard.usdaAPIKey = usdaKey
 
         UserDefaults.standard.userPreferredLanguageForAI = preferredLanguage.isEmpty ? nil : preferredLanguage
