@@ -57,28 +57,29 @@ extension UserDefaults {
             string(forKey: AIKey.usdaAPIKey.rawValue) ?? ""
         }
 
-        var customAPIKey: String {
-            get { string(forKey: AIKey.customAPIKey.rawValue) ?? "" }
-            set { set(newValue, forKey: AIKey.customAPIKey.rawValue) }
-        }
-
-        var customAIURL: String {
-            get { string(forKey: AIKey.customAIURL.rawValue) ?? "" }
-            set { set(newValue, forKey: AIKey.customAIURL.rawValue) }
-        }
-
-        var customAIModel: String {
-            get { string(forKey: AIKey.customAIModel.rawValue) ?? "" }
-            set { set(newValue, forKey: AIKey.customAIModel.rawValue) }
-        }
-
-        var customAIFormat: CustomAIFormat {
-            get { CustomAIFormat(rawValue: string(forKey: AIKey.customAIFormat.rawValue) ?? "") ?? .chatCompletions }
-            set { set(newValue.rawValue, forKey: AIKey.customAIFormat.rawValue) }
-        }
         set {
             set(newValue, forKey: AIKey.usdaAPIKey.rawValue)
         }
+    }
+
+    var customAPIKey: String {
+        get { string(forKey: AIKey.customAPIKey.rawValue) ?? "" }
+        set { set(newValue, forKey: AIKey.customAPIKey.rawValue) }
+    }
+
+    var customAIURL: String {
+        get { string(forKey: AIKey.customAIURL.rawValue) ?? "" }
+        set { set(newValue, forKey: AIKey.customAIURL.rawValue) }
+    }
+
+    var customAIModel: String {
+        get { string(forKey: AIKey.customAIModel.rawValue) ?? "" }
+        set { set(newValue, forKey: AIKey.customAIModel.rawValue) }
+    }
+
+    var customAIFormat: CustomAIFormat {
+        get { CustomAIFormat(rawValue: string(forKey: AIKey.customAIFormat.rawValue) ?? "") ?? .chatCompletions }
+        set { set(newValue.rawValue, forKey: AIKey.customAIFormat.rawValue) }
     }
 
     var textSearchProvider: TextSearchProvider {
