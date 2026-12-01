@@ -75,7 +75,13 @@ jobs:
           FASTLANE_ISSUER_ID: ${{ secrets.FASTLANE_ISSUER_ID }}
           FASTLANE_KEY: ${{ secrets.FASTLANE_KEY }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-        run: bundle _2.7.2_ exec fastlane build_iAPS
+        # The Actions runner exports CI=true, and the Fastfile's `setup_ci if ENV['CI']` then
+        # creates a fastlane_tmp_keychain and makes it the default keychain, which removes the
+        # login keychain from the search list and breaks gh/git on this Mac. Unset it: match
+        # then imports the distribution cert into the login keychain, as it does on a Mac build.
+        run: |
+          unset CI
+          bundle _2.7.2_ exec fastlane build_iAPS
 
       - name: Fastlane upload to TestFlight
         if: ${{ inputs.skip_upload == false && vars.SKIP_TESTFLIGHT_UPLOAD != 'true' }}
@@ -84,6 +90,7 @@ jobs:
         # reads any ERROR line as a failed upload.
         run: |
           set -o pipefail
+          unset CI
           if bundle _2.7.2_ exec fastlane release 2>&1 | tee "$RUNNER_TEMP/testflight-upload.log"; then
             exit 0
           fi
@@ -106,3 +113,14 @@ jobs:
         run: |
           ls -lh iAPS.ipa artifacts 2>/dev/null || true
           df -g . | tail -1
+
+      - name: Restore the login keychain
+        # Safety net: whatever fastlane did with keychains, the next step on this Mac (gh, git,
+        # Keychain Access) expects the login keychain to be the default one.
+        if: always()
+        run: |
+          LOGIN="$HOME/Library/Keychains/login.keychain-db"
+          security default-keychain -d user -s "$LOGIN" || true
+          security list-keychains -d user -s "$LOGIN" /Library/Keychains/System.keychain || true
+          security default-keychain
+          security list-keychains
