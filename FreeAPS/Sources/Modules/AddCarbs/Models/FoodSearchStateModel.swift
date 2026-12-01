@@ -278,12 +278,16 @@ import SwiftUI
         switch analysisRequest {
         case .image:
             guard aiService.isImageAnalysisConfigured else {
-                analysisError = "AI service not configured. Please check settings."
+                analysisError = UserDefaults.standard.aiImageProvider == .aiModel(.custom)
+                    ? "Enter a valid custom endpoint URL and model ID in Food Search Settings. API keys require HTTPS."
+                    : "AI service not configured. Please check settings."
                 return
             }
         case .query:
             guard aiService.isAiTextAnalysisConfigured else {
-                analysisError = "AI service not configured. Please check settings."
+                analysisError = UserDefaults.standard.aiTextProvider == .aiModel(.custom)
+                    ? "Enter a valid custom endpoint URL and model ID in Food Search Settings. API keys require HTTPS."
+                    : "AI service not configured. Please check settings."
                 return
             }
         }

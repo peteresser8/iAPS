@@ -15,6 +15,8 @@ class ConfigurableFoodAnalysisService: ObservableObject, @unchecked Sendable {
             return !UserDefaults.standard.googleGeminiAPIKey.isEmpty
         case .aiModel(.openAI):
             return !UserDefaults.standard.openAIAPIKey.isEmpty
+        case .aiModel(.custom):
+            return customConfigurationIsValid
         }
     }
 
@@ -26,7 +28,15 @@ class ConfigurableFoodAnalysisService: ObservableObject, @unchecked Sendable {
             return !UserDefaults.standard.googleGeminiAPIKey.isEmpty
         case .aiModel(.openAI):
             return !UserDefaults.standard.openAIAPIKey.isEmpty
+        case .aiModel(.custom):
+            return customConfigurationIsValid
         }
+    }
+
+    private var customConfigurationIsValid: Bool {
+        let defaults = UserDefaults.standard
+        return CustomAIProtocol.validURL(defaults.customAIURL, apiKey: defaults.customAPIKey) != nil
+            && !defaults.customAIModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var isBarcodeSearchConfigured: Bool {
@@ -46,6 +56,8 @@ class ConfigurableFoodAnalysisService: ObservableObject, @unchecked Sendable {
             UserDefaults.standard.googleGeminiAPIKey = key
         case .openAI:
             UserDefaults.standard.openAIAPIKey = key
+        case .custom:
+            UserDefaults.standard.customAPIKey = key
         }
     }
 
@@ -59,6 +71,9 @@ class ConfigurableFoodAnalysisService: ObservableObject, @unchecked Sendable {
             return key.isEmpty ? nil : key
         case .openAI:
             let key = UserDefaults.standard.openAIAPIKey
+            return key.isEmpty ? nil : key
+        case .custom:
+            let key = UserDefaults.standard.customAPIKey
             return key.isEmpty ? nil : key
         }
     }
@@ -249,6 +264,8 @@ class ConfigurableFoodAnalysisService: ObservableObject, @unchecked Sendable {
                 print("No API key configured for Claude")
                 throw AIFoodAnalysisError.noApiKey
             }
+        case .custom:
+            key = UserDefaults.standard.customAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return key
     }
@@ -258,6 +275,6 @@ class ConfigurableFoodAnalysisService: ObservableObject, @unchecked Sendable {
         telemetryCallback: ((String) -> Void)?
     ) throws -> AIAnalysisService {
         let apiKey = try getApiKey(for: model, telemetryCallback: telemetryCallback)
-        return AIAnalysisService.create(for: model, apiKey: apiKey)
+        return try AIAnalysisService.create(for: model, apiKey: apiKey)
     }
 }

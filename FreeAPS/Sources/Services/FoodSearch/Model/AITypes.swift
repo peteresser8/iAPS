@@ -5,6 +5,7 @@ enum AIProvider: Hashable {
     case openAI
     case gemini
     case claude
+    case custom
 
     var requiresAPIKey: Bool {
         switch self {
@@ -12,6 +13,8 @@ enum AIProvider: Hashable {
              .gemini,
              .openAI:
             return true
+        case .custom:
+            return false
         }
     }
 
@@ -23,6 +26,8 @@ enum AIProvider: Hashable {
             return "Google Gemini"
         case .openAI:
             return "OpenAI GPT"
+        case .custom:
+            return "Custom Provider"
         }
     }
 }
@@ -482,12 +487,14 @@ enum AIModel {
     case openAI(OpenAIModel)
     case gemini(GeminiModel)
     case claude(ClaudeModel)
+    case custom
 
     var fast: Bool {
         switch self {
         case let .openAI(model): model.fast
         case let .gemini(model): model.fast
         case let .claude(model): model.fast
+        case .custom: false
         }
     }
 
@@ -496,6 +503,7 @@ enum AIModel {
         case let .openAI(model): model.displayName
         case let .gemini(model): model.displayName
         case let .claude(model): model.displayName
+        case .custom: "Custom Model"
         }
     }
 
@@ -504,6 +512,7 @@ enum AIModel {
         case .openAI: return .openAI
         case .gemini: return .gemini
         case .claude: return .claude
+        case .custom: return .custom
         }
     }
 
@@ -512,6 +521,7 @@ enum AIModel {
         case let .openAI(model): model.deprecation
         case let .gemini(model): model.deprecation
         case let .claude(model): model.deprecation
+        case .custom: nil
         }
     }
 
@@ -525,6 +535,7 @@ enum AIModel {
         case .openAI: .openAI(OpenAIModel.defaultModel)
         case .gemini: .gemini(GeminiModel.defaultModel)
         case .claude: .claude(ClaudeModel.defaultModel)
+        case .custom: .custom
         }
     }
 
@@ -532,12 +543,14 @@ enum AIModel {
     static let allCases: [AIModel] = GeminiModel.allCases.map(AIModel.gemini)
         + OpenAIModel.allCases.map(AIModel.openAI)
         + ClaudeModel.allCases.map(AIModel.claude)
+        + [.custom]
 
     var description: String {
         switch self {
         case let .openAI(model): "\(model.provider.displayName) \(model.displayName)"
         case let .gemini(model): "\(model.provider.displayName) \(model.displayName)"
         case let .claude(model): "\(model.provider.displayName) \(model.displayName)"
+        case .custom: "Custom Provider"
         }
     }
 
@@ -546,6 +559,7 @@ enum AIModel {
         case let .openAI(model): model.defaultImageETA
         case let .gemini(model): model.defaultImageETA
         case let .claude(model): model.defaultImageETA
+        case .custom: 30
         }
     }
 
@@ -554,6 +568,7 @@ enum AIModel {
         case let .openAI(model): model.defaultTextETA
         case let .gemini(model): model.defaultTextETA
         case let .claude(model): model.defaultTextETA
+        case .custom: 15
         }
     }
 
@@ -562,6 +577,7 @@ enum AIModel {
         case let .openAI(model): model.maxImageDimension
         case let .gemini(model): model.maxImageDimension
         case let .claude(model): model.maxImageDimension
+        case .custom: 1568
         }
     }
 }
@@ -754,6 +770,7 @@ extension AIModel: RawRepresentable, Codable {
         case "openAI": .openAI
         case "gemini": .gemini
         case "claude": .claude
+        case "custom": .custom
         default: nil
         }
     }
@@ -773,6 +790,9 @@ extension AIModel: RawRepresentable, Codable {
         case "claude":
             guard let m = ClaudeModel(rawValue: tail) else { return nil }
             self = .claude(m)
+        case "custom":
+            guard tail.isEmpty else { return nil }
+            self = .custom
         default:
             return nil
         }
@@ -786,6 +806,8 @@ extension AIModel: RawRepresentable, Codable {
             return "gemini/\(m.rawValue)"
         case let .claude(m):
             return "claude/\(m.rawValue)"
+        case .custom:
+            return "custom"
         }
     }
 
