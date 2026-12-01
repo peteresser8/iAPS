@@ -252,7 +252,22 @@ jobs:
       # publishing to TestFlight (when testing).
       - name: Fastlane upload to TestFlight
         if: ${{ vars.SKIP_TESTFLIGHT_UPLOAD != 'true' }}
-        run: bundle _${{ env.BUNDLER_VER }}_ exec fastlane release
+        # Xcode 27's altool logs a harmless "Failed to create URL for
+        # 'CDUploaderStateInfoResumeFilePath'" error before it actually uploads, and
+        # fastlane 2.236.1 treats any ERROR line as a failed upload. Trust altool's own
+        # verdict instead of the exit code so a real delivery is not reported as a
+        # failure (and a real failure still fails, because the marker is then absent).
+        run: |
+          set -o pipefail
+          if bundle _${{ env.BUNDLER_VER }}_ exec fastlane release 2>&1 | tee "$RUNNER_TEMP/testflight-upload.log"; then
+            exit 0
+          fi
+          if grep -q 'UPLOAD SUCCEEDED with no errors' "$RUNNER_TEMP/testflight-upload.log"; then
+            echo "::warning::fastlane reported a failed upload, but altool reported UPLOAD SUCCEEDED — treating the delivery as successful"
+            grep -o 'Delivery UUID: [0-9a-f-]*' "$RUNNER_TEMP/testflight-upload.log" || true
+            exit 0
+          fi
+          exit 1
         env:
           TEAMID: ${{ secrets.TEAMID }}
           GH_PAT: ${{ secrets.GH_PAT }}
