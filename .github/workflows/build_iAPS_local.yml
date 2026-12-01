@@ -42,6 +42,14 @@ jobs:
       LANG: en_US.UTF-8
       LC_ALL: en_US.UTF-8
     steps:
+      - name: Only the repository owner may run this
+        # A self-hosted runner executes on Peter's Mac; keep it owner-only even if a
+        # dispatch token or a fork PR ever reaches this workflow.
+        if: ${{ github.actor != 'peteresser8' }}
+        run: |
+          echo "::error::Self-hosted runner is restricted to peteresser8, not ${{ github.actor }}"
+          exit 1
+
       - name: Show toolchain
         run: |
           xcodebuild -version
