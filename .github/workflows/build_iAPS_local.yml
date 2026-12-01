@@ -1,0 +1,100 @@
+name: 5. Build iAPS (local Mac)
+run-name: Build iAPS locally (${{ github.ref_name }})
+
+# Runs the same fastlane lanes as "4. Build iAPS" (build_iAPS + release) on the
+# self-hosted Mac runner, because GitHub's xcode-27 hosted image frequently has no
+# capacity and cancels queued jobs after 15 minutes.
+#
+# Deliberate differences from the hosted workflow, all because this is a real Mac and
+# not the runner image:
+#   * no sudo steps (xcode-select, sntp) and no /usr/local/lib/ruby paths
+#   * Homebrew ruby + the existing ~/.iaps-build bundle instead of `gem install bundler`
+#   * workflow_dispatch only: a self-hosted runner on a public repo must not be
+#     reachable from push or fork-PR events
+
+on:
+  workflow_dispatch:
+    inputs:
+      skip_upload:
+        description: "Build and archive only, do not upload to TestFlight"
+        type: boolean
+        default: false
+
+concurrency:
+  group: local-iaps-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build on Mac
+    runs-on: [self-hosted, iaps-local]
+    timeout-minutes: 120
+    env:
+      PATH: /opt/homebrew/opt/ruby/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+      BUNDLE_PATH: /Users/peter/.iaps-build/bundle
+      BUNDLE_APP_CONFIG: /Users/peter/.iaps-build/.bundle
+      FASTLANE_SKIP_UPDATE_CHECK: "1"
+      FASTLANE_HIDE_CHANGELOG: "1"
+      FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "120"
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          echo "ruby: $(ruby -v)"
+          echo "bundler: $(bundle _2.7.2_ -v)"
+          df -g . | tail -1
+
+      - name: Checkout Repo for building
+        uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.GH_PAT }}
+          submodules: recursive
+          ref: ${{ github.ref_name }}
+
+      - name: Install project dependencies
+        run: bundle _2.7.2_ install --jobs 4
+
+      - name: Fastlane Build & Archive
+        env:
+          TEAMID: ${{ secrets.TEAMID }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          FASTLANE_KEY_ID: ${{ secrets.FASTLANE_KEY_ID }}
+          FASTLANE_ISSUER_ID: ${{ secrets.FASTLANE_ISSUER_ID }}
+          FASTLANE_KEY: ${{ secrets.FASTLANE_KEY }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+        run: bundle _2.7.2_ exec fastlane build_iAPS
+
+      - name: Fastlane upload to TestFlight
+        if: ${{ inputs.skip_upload == false && vars.SKIP_TESTFLIGHT_UPLOAD != 'true' }}
+        # Same tolerance as the hosted workflow: Xcode 27's altool logs a harmless
+        # CDUploaderStateInfoResumeFilePath error before uploading, and fastlane 2.236.1
+        # reads any ERROR line as a failed upload.
+        run: |
+          set -o pipefail
+          if bundle _2.7.2_ exec fastlane release 2>&1 | tee "$RUNNER_TEMP/testflight-upload.log"; then
+            exit 0
+          fi
+          if grep -q 'UPLOAD SUCCEEDED with no errors' "$RUNNER_TEMP/testflight-upload.log"; then
+            echo "::warning::fastlane reported a failed upload, but altool reported UPLOAD SUCCEEDED — treating the delivery as successful"
+            grep -o 'Delivery UUID: [0-9a-f-]*' "$RUNNER_TEMP/testflight-upload.log" || true
+            exit 0
+          fi
+          exit 1
+        env:
+          TEAMID: ${{ secrets.TEAMID }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          FASTLANE_KEY_ID: ${{ secrets.FASTLANE_KEY_ID }}
+          FASTLANE_ISSUER_ID: ${{ secrets.FASTLANE_ISSUER_ID }}
+          FASTLANE_KEY: ${{ secrets.FASTLANE_KEY }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+
+      - name: Report result
+        if: always()
+        run: |
+          ls -lh iAPS.ipa artifacts 2>/dev/null || true
+          df -g . | tail -1
