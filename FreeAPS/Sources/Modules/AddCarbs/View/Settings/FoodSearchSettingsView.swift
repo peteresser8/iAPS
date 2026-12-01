@@ -256,7 +256,12 @@ struct FoodSearchSettingsView: View {
                 }
 
                 if state.ai {
-                    Section {
+                    Section(
+                        header: Text("API Keys"),
+                        footer: Text(
+                            "For a custom provider, enter the full endpoint URL, including its path (for example, https://example.com/v1/chat/completions), and select Custom Provider above. API keys require HTTPS. HTTP sends food data unencrypted. The model must follow the requested JSON format; image analysis also requires vision support."
+                        )
+                    ) {
                         APIKeyRow(
                             label: "Claude API Key",
                             hint: "Get an API key at console.anthropic.com.",
@@ -278,20 +283,12 @@ struct FoodSearchSettingsView: View {
                             text: $openAIKey,
                             isVisible: $showOpenAIKey
                         )
-                    }
-
-                    Section(
-                        header: Text("Custom AI Provider"),
-                        footer: Text(
-                            "Enter the full endpoint URL, including its path (for example, https://example.com/v1/chat/completions), and select Custom Provider above. API keys require HTTPS. HTTP sends food data unencrypted. The model must follow the requested JSON format; image analysis also requires vision support."
-                        )
-                    ) {
                         Picker("API format", selection: $customFormat) {
                             ForEach(CustomAIFormat.allCases, id: \.self) { format in
                                 Text(format.description).tag(format)
                             }
                         }
-                        TextField("Endpoint URL", text: $customURL)
+                        TextField("Custom Provider Endpoint URL", text: $customURL)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
