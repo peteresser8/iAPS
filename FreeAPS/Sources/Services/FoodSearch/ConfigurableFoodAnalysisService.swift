@@ -16,7 +16,7 @@ class ConfigurableFoodAnalysisService: ObservableObject, @unchecked Sendable {
         case .aiModel(.openAI):
             return !UserDefaults.standard.openAIAPIKey.isEmpty
         case .aiModel(.custom):
-            return customConfigurationIsValid
+            return customConfigurationIsValid(for: .image)
         }
     }
 
@@ -29,14 +29,14 @@ class ConfigurableFoodAnalysisService: ObservableObject, @unchecked Sendable {
         case .aiModel(.openAI):
             return !UserDefaults.standard.openAIAPIKey.isEmpty
         case .aiModel(.custom):
-            return customConfigurationIsValid
+            return customConfigurationIsValid(for: .text)
         }
     }
 
-    private var customConfigurationIsValid: Bool {
+    private func customConfigurationIsValid(for scope: CustomAIModelScope) -> Bool {
         let defaults = UserDefaults.standard
         return CustomAIProtocol.validURL(defaults.customAIURL, apiKey: defaults.customAPIKey) != nil
-            && !defaults.customAIModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !defaults.customModel(for: scope).isEmpty
     }
 
     var isBarcodeSearchConfigured: Bool {
@@ -96,6 +96,7 @@ class ConfigurableFoodAnalysisService: ObservableObject, @unchecked Sendable {
         case let .aiModel(model):
             try getAIImplementation(
                 for: model,
+                scope: .image,
                 telemetryCallback: telemetryCallback
             )
         }
@@ -184,7 +185,7 @@ class ConfigurableFoodAnalysisService: ObservableObject, @unchecked Sendable {
         telemetryCallback?("🤖 Connecting to \(UserDefaults.standard.textSearchProvider.description) …")
         switch UserDefaults.standard.aiTextProvider {
         case let .aiModel(model):
-            let providerImpl = try getAIImplementation(for: model, telemetryCallback: telemetryCallback)
+            let providerImpl = try getAIImplementation(for: model, scope: .text, telemetryCallback: telemetryCallback)
             let analysisPrompt = try AIPrompts.getAnalysisPrompt(.query(query), responseSchema: AIAnalysisResult.schemaText)
 
             if let stats = AIUsageStatistics.getStatistics(model: model, requestType: .text),
@@ -272,9 +273,14 @@ class ConfigurableFoodAnalysisService: ObservableObject, @unchecked Sendable {
 
     private func getAIImplementation(
         for model: AIModel,
+        scope: CustomAIModelScope,
         telemetryCallback: ((String) -> Void)?
     ) throws -> AIAnalysisService {
         let apiKey = try getApiKey(for: model, telemetryCallback: telemetryCallback)
-        return try AIAnalysisService.create(for: model, apiKey: apiKey)
+        return try AIAnalysisService.create(
+            for: model,
+            apiKey: apiKey,
+            customModel: UserDefaults.standard.customModel(for: scope)
+        )
     }
 }

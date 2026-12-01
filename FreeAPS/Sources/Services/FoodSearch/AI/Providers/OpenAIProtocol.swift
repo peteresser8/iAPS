@@ -30,7 +30,7 @@ struct CustomAIProtocol: AIProviderProtocol {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let components = URLComponents(string: trimmed),
               let scheme = components.scheme?.lowercased(),
-              (scheme == "https" || (scheme == "http" && apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)),
+              scheme == "https" || (scheme == "http" && apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty),
               let host = components.host, !host.isEmpty,
               components.user == nil, components.password == nil, components.fragment == nil,
               let url = components.url
@@ -142,6 +142,7 @@ private struct CustomChatResponse: Decodable {
         let message: Message
         let finish_reason: String?
     }
+
     let choices: [Choice]
 }
 

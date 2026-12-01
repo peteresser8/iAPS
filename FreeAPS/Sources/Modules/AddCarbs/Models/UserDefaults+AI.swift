@@ -9,6 +9,9 @@ extension UserDefaults {
         case customAPIKey = "com.loopkit.Loop.customAIAPIKey"
         case customAIURL = "com.loopkit.Loop.customAIURL"
         case customAIModel = "com.loopkit.Loop.customAIModel"
+        case customAIModelImage = "com.loopkit.Loop.customAIModelImage"
+        case customAIModelText = "com.loopkit.Loop.customAIModelText"
+        case customAIModels = "com.loopkit.Loop.customAIModels"
         case customAIFormat = "com.loopkit.Loop.customAIFormat"
         case usdaAPIKey = "com.loopkit.Loop.usdaAPIKey"
         case textSearchProvider = "com.loopkit.Loop.textSearchProvider"
@@ -75,6 +78,45 @@ extension UserDefaults {
     var customAIModel: String {
         get { string(forKey: AIKey.customAIModel.rawValue) ?? "" }
         set { set(newValue, forKey: AIKey.customAIModel.rawValue) }
+    }
+
+    /// Model the custom provider uses for image analysis. Empty falls back to `customAIModel`.
+    var customAIModelImage: String {
+        get { string(forKey: AIKey.customAIModelImage.rawValue) ?? "" }
+        set { set(newValue, forKey: AIKey.customAIModelImage.rawValue) }
+    }
+
+    /// Model the custom provider uses for text analysis. Empty falls back to `customAIModel`.
+    var customAIModelText: String {
+        get { string(forKey: AIKey.customAIModelText.rawValue) ?? "" }
+        set { set(newValue, forKey: AIKey.customAIModelText.rawValue) }
+    }
+
+    /// Model IDs last discovered from the custom endpoint, kept so the pickers stay populated
+    /// without a network request every time settings open.
+    var customAIModels: [String] {
+        get { stringArray(forKey: AIKey.customAIModels.rawValue) ?? [] }
+        set { set(newValue, forKey: AIKey.customAIModels.rawValue) }
+    }
+
+    /// The custom-provider model for one analysis, falling back to the shared `customAIModel`
+    /// field (the only field before per-analysis selection existed).
+    func customModel(for scope: CustomAIModelScope) -> String {
+        let scoped: String = switch scope {
+        case .image: customAIModelImage
+        case .text: customAIModelText
+        }
+        let trimmed = scoped.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        return customAIModel.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func setCustomModel(_ model: String, for scope: CustomAIModelScope) {
+        let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch scope {
+        case .image: customAIModelImage = trimmed
+        case .text: customAIModelText = trimmed
+        }
     }
 
     var customAIFormat: CustomAIFormat {

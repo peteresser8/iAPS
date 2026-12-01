@@ -103,6 +103,57 @@ final class AIFoodAnalysisTests: XCTestCase {
         XCTAssertTrue(AITextProvider.allCases.contains(.aiModel(.custom)))
     }
 
+    func testCustomModelListURLDerivation() {
+        let cases: [(String, String)] = [
+            ("https://example.com/v1/chat/completions", "https://example.com/v1/models"),
+            ("https://example.com/v1/responses", "https://example.com/v1/models"),
+            ("https://example.com/v1/completions", "https://example.com/v1/models"),
+            ("https://example.com/v1/messages", "https://example.com/v1/models"),
+            ("https://example.com/v1/models", "https://example.com/v1/models"),
+            ("https://example.com/v1", "https://example.com/v1/models"),
+            ("https://example.com", "https://example.com/models"),
+            ("http://localhost:8080/v1/chat/completions?trace=1", "http://localhost:8080/v1/models")
+        ]
+        for (endpoint, expected) in cases {
+            let url = URL(string: endpoint).flatMap(CustomAIModelCatalog.modelsURL(for:))
+            XCTAssertEqual(url?.absoluteString, expected, endpoint)
+        }
+    }
+
+    func testCustomModelListParsing() {
+        let openAI = "{\"object\":\"list\",\"data\":[{\"id\":\"zeta\"},{\"id\":\"alpha\"}]}"
+        XCTAssertEqual(CustomAIModelCatalog.parse(Data(openAI.utf8)), ["alpha", "zeta"])
+
+        let ollama = "{\"models\":[{\"name\":\"llama3.2-vision\"},{\"model\":\"qwen3-vl:32b\"}]}"
+        XCTAssertEqual(CustomAIModelCatalog.parse(Data(ollama.utf8)), ["llama3.2-vision", "qwen3-vl:32b"])
+
+        XCTAssertEqual(CustomAIModelCatalog.parse(Data("[\"m2\",\"m1\"]".utf8)), ["m1", "m2"])
+        XCTAssertEqual(CustomAIModelCatalog.parse(Data("{\"data\":[]}".utf8)), [])
+        XCTAssertEqual(CustomAIModelCatalog.parse(Data("not json".utf8)), [])
+    }
+
+    func testCustomModelIsSelectedPerAnalysisWithSharedFallback() throws {
+        let suite = "AIFoodAnalysisTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        defaults.customAIModel = "shared/model"
+        XCTAssertEqual(defaults.customModel(for: .image), "shared/model")
+        XCTAssertEqual(defaults.customModel(for: .text), "shared/model")
+
+        defaults.setCustomModel(" vision/model ", for: .image)
+        defaults.setCustomModel("text/model", for: .text)
+        XCTAssertEqual(defaults.customModel(for: .image), "vision/model")
+        XCTAssertEqual(defaults.customModel(for: .text), "text/model")
+
+        // Clearing one analysis falls back to the shared ID instead of leaving it unset.
+        defaults.setCustomModel("   ", for: .image)
+        XCTAssertEqual(defaults.customModel(for: .image), "shared/model")
+
+        defaults.customAIModels = ["a", "b"]
+        XCTAssertEqual(defaults.customAIModels, ["a", "b"])
+    }
+
     func testCustomEndpointValidation() {
         XCTAssertNotNil(CustomAIProtocol.validURL(" https://example.com/v1/messages ", apiKey: "key"))
         XCTAssertNotNil(CustomAIProtocol.validURL("http://localhost:8080/v1/chat/completions", apiKey: ""))
@@ -130,7 +181,12 @@ final class AIFoodAnalysisTests: XCTestCase {
         let url = try XCTUnwrap(URL(string: "https://example.com/api"))
         for format in CustomAIFormat.allCases {
             let provider = CustomAIProtocol(url: url, model: "vendor/my-model", apiKey: "secret", format: format)
-            let request = try provider.buildRequest(prompt: "food", images: ["image"], responseSchema: nil, telemetryCallback: nil)
+            let request = try provider.buildRequest(
+                prompt: "food",
+                images: ["image"],
+                responseSchema: nil,
+                telemetryCallback: nil
+            )
             XCTAssertEqual(request.url, url)
             XCTAssertEqual(request.httpMethod, "POST")
             XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")

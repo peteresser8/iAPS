@@ -591,9 +591,23 @@ enum ImageSearchProvider {
         }
     }
 
+    /// True when the selection is the user's own endpoint, whose model is chosen separately for
+    /// each analysis.
+    var isCustomProvider: Bool {
+        switch self {
+        case .aiModel(.custom): true
+        default: false
+        }
+    }
+
     var modelName: String? {
         switch self {
-        case let .aiModel(model): model.displayName
+        case let .aiModel(model):
+            if case .custom = model {
+                let configured = UserDefaults.standard.customModel(for: .image)
+                return configured.isEmpty ? model.displayName : configured
+            }
+            return model.displayName
         }
     }
 
@@ -658,9 +672,23 @@ enum AITextProvider {
         }
     }
 
+    /// True when the selection is the user's own endpoint, whose model is chosen separately for
+    /// each analysis.
+    var isCustomProvider: Bool {
+        switch self {
+        case .aiModel(.custom): true
+        default: false
+        }
+    }
+
     var modelName: String? {
         switch self {
-        case let .aiModel(model): model.displayName
+        case let .aiModel(model):
+            if case .custom = model {
+                let configured = UserDefaults.standard.customModel(for: .text)
+                return configured.isEmpty ? model.displayName : configured
+            }
+            return model.displayName
         }
     }
 

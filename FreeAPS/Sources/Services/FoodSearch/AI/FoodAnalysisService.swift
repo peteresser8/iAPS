@@ -33,7 +33,7 @@ struct AIAnalysisService {
         client = AIProviderClient(proto: proto)
     }
 
-    static func create(for aiModel: AIModel, apiKey: String) throws -> AIAnalysisService {
+    static func create(for aiModel: AIModel, apiKey: String, customModel: String? = nil) throws -> AIAnalysisService {
         let proto: AIProviderProtocol
         switch aiModel {
         case let .openAI(model): proto = OpenAIProtocol(model: model, apiKey: apiKey)
@@ -41,8 +41,9 @@ struct AIAnalysisService {
         case let .claude(model): proto = ClaudeProtocol(model: model, apiKey: apiKey)
         case .custom:
             let defaults = UserDefaults.standard
+            let model = (customModel ?? defaults.customAIModel).trimmingCharacters(in: .whitespacesAndNewlines)
             guard let url = CustomAIProtocol.validURL(defaults.customAIURL, apiKey: apiKey),
-                  !defaults.customAIModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                  !model.isEmpty
             else {
                 throw AIFoodAnalysisError.customError(
                     "Enter a valid custom endpoint URL and model ID. API keys require HTTPS."
@@ -50,7 +51,7 @@ struct AIAnalysisService {
             }
             proto = CustomAIProtocol(
                 url: url,
-                model: defaults.customAIModel.trimmingCharacters(in: .whitespacesAndNewlines),
+                model: model,
                 apiKey: apiKey.trimmingCharacters(in: .whitespacesAndNewlines),
                 format: defaults.customAIFormat
             )

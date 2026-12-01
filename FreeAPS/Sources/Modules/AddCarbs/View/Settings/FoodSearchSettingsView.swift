@@ -15,6 +15,11 @@ struct FoodSearchSettingsView: View {
     @State private var customKey: String = ""
     @State private var customURL: String = ""
     @State private var customModel: String = ""
+    @State private var customModelImage: String = ""
+    @State private var customModelText: String = ""
+    @State private var customModels: [String] = []
+    @State private var isLoadingCustomModels: Bool = false
+    @State private var customModelsStatus: String = ""
     @State private var customFormat: CustomAIFormat = .chatCompletions
     @State private var usdaKey: String = ""
 
@@ -153,6 +158,19 @@ struct FoodSearchSettingsView: View {
                             if let deprecation = imageSearchProvider.deprecation {
                                 AIModelDeprecationNotice(providerName: imageSearchProvider.providerName, deprecation: deprecation)
                             }
+
+                            if imageSearchProvider.isCustomProvider {
+                                CustomModelSelectionRow(
+                                    title: "Custom Model for Images",
+                                    hint: "Image analysis needs a model that accepts images (vision).",
+                                    selection: $customModelImage,
+                                    fallback: customModel,
+                                    options: customModels,
+                                    isLoading: isLoadingCustomModels,
+                                    status: customModelsStatus,
+                                    reload: loadCustomModels
+                                )
+                            }
                         }
                         .padding(.vertical, 4)
 
@@ -196,6 +214,19 @@ struct FoodSearchSettingsView: View {
 
                             if let deprecation = aiTextProvider.deprecation {
                                 AIModelDeprecationNotice(providerName: aiTextProvider.providerName, deprecation: deprecation)
+                            }
+
+                            if aiTextProvider.isCustomProvider {
+                                CustomModelSelectionRow(
+                                    title: "Custom Model for Text",
+                                    hint: "Used for text and voice food queries.",
+                                    selection: $customModelText,
+                                    fallback: customModel,
+                                    options: customModels,
+                                    isLoading: isLoadingCustomModels,
+                                    status: customModelsStatus,
+                                    reload: loadCustomModels
+                                )
                             }
                         }
                         .padding(.vertical, 4)
@@ -259,7 +290,7 @@ struct FoodSearchSettingsView: View {
                     Section(
                         header: Text("API Keys"),
                         footer: Text(
-                            "For a custom provider, enter the full endpoint URL, including its path (for example, https://example.com/v1/chat/completions), and select Custom Provider above. API keys require HTTPS. HTTP sends food data unencrypted. The model must follow the requested JSON format; image analysis also requires vision support."
+                            "For a custom provider, enter the full endpoint URL, including its path (for example, https://example.com/v1/chat/completions), and select Custom Provider above. API keys require HTTPS. HTTP sends food data unencrypted. The model must follow the requested JSON format; image analysis also requires vision support. Loading the model list lets you pick a model per analysis above; the Model ID here is the fallback for both."
                         )
                     ) {
                         APIKeyRow(
@@ -292,9 +323,29 @@ struct FoodSearchSettingsView: View {
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                        TextField("Model ID", text: $customModel)
+                        TextField("Model ID (fallback for both analyses)", text: $customModel)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                        Button {
+                            loadCustomModels()
+                        } label: {
+                            HStack {
+                                Image(systemName: "arrow.clockwise")
+                                Text(isLoadingCustomModels ? "Loading models …" : "Load models from endpoint")
+                                Spacer()
+                                if !customModels.isEmpty {
+                                    Text("\(customModels.count)")
+                                        .foregroundColor(.secondary)
+                                        .font(.caption)
+                                }
+                            }
+                        }
+                        .disabled(isLoadingCustomModels)
+                        if !customModelsStatus.isEmpty {
+                            Text(customModelsStatus)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
                         APIKeyRow(
                             label: "Custom API Key",
                             hint: "Optional if your provider does not require authentication.",
@@ -489,6 +540,11 @@ struct FoodSearchSettingsView: View {
             readPersistedValues()
             buildLanguageOptions()
             buildRegionOptions()
+            if imageSearchProvider.isCustomProvider || aiTextProvider.isCustomProvider,
+               customModels.isEmpty, !isLoadingCustomModels
+            {
+                loadCustomModels()
+            }
         }
         .task {
             photoLibraryAuthStatus = PHPhotoLibrary.authorizationStatus(for: .addOnly)
@@ -500,6 +556,44 @@ struct FoodSearchSettingsView: View {
         }
     }
 
+    /// Asks the custom endpoint which models it serves, using the values currently on screen so a
+    /// URL just typed does not have to be saved first.
+    private func loadCustomModels() {
+        guard !isLoadingCustomModels else { return }
+        guard let endpoint = CustomAIProtocol.validURL(customURL, apiKey: customKey) else {
+            customModelsStatus = NSLocalizedString(
+                "Enter a valid endpoint URL first. API keys require HTTPS.",
+                comment: "Error when the custom endpoint URL is missing or invalid"
+            )
+            return
+        }
+        let key = customKey
+        let format = customFormat
+        isLoadingCustomModels = true
+        customModelsStatus = NSLocalizedString("Contacting the endpoint …", comment: "Status while loading the custom model list")
+        Task {
+            do {
+                let ids = try await CustomAIModelCatalog.fetch(
+                    .init(endpoint: endpoint, apiKey: key, format: format)
+                )
+                await MainActor.run {
+                    customModels = ids
+                    UserDefaults.standard.customAIModels = ids
+                    isLoadingCustomModels = false
+                    customModelsStatus = String(
+                        format: NSLocalizedString("Found %d models.", comment: "Status after loading the custom model list"),
+                        ids.count
+                    )
+                }
+            } catch {
+                await MainActor.run {
+                    isLoadingCustomModels = false
+                    customModelsStatus = error.localizedDescription
+                }
+            }
+        }
+    }
+
     private func readPersistedValues() {
         claudeKey = ConfigurableFoodAnalysisService.shared.getAPIKey(for: .claude) ?? ""
         openAIKey = ConfigurableFoodAnalysisService.shared.getAPIKey(for: .openAI) ?? ""
@@ -507,6 +601,9 @@ struct FoodSearchSettingsView: View {
         customKey = UserDefaults.standard.customAPIKey
         customURL = UserDefaults.standard.customAIURL
         customModel = UserDefaults.standard.customAIModel
+        customModelImage = UserDefaults.standard.customAIModelImage
+        customModelText = UserDefaults.standard.customAIModelText
+        customModels = UserDefaults.standard.customAIModels
         customFormat = UserDefaults.standard.customAIFormat
         usdaKey = UserDefaults.standard.usdaAPIKey
 
@@ -533,6 +630,8 @@ struct FoodSearchSettingsView: View {
         aiService.setAPIKey(customKey, for: .custom)
         UserDefaults.standard.customAIURL = customURL.trimmingCharacters(in: .whitespacesAndNewlines)
         UserDefaults.standard.customAIModel = customModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.setCustomModel(customModelImage, for: .image)
+        UserDefaults.standard.setCustomModel(customModelText, for: .text)
         UserDefaults.standard.customAIFormat = customFormat
         UserDefaults.standard.usdaAPIKey = usdaKey
 
@@ -552,6 +651,94 @@ struct FoodSearchSettingsView: View {
         UserDefaults.standard.aiProgressAnimation = aiProgressAnimation
 
         dismiss()
+    }
+}
+
+private struct CustomModelSelectionRow: View {
+    let title: String
+    let hint: String
+    @Binding var selection: String
+    let fallback: String
+    let options: [String]
+    let isLoading: Bool
+    let status: String
+    let reload: () -> Void
+
+    private var trimmedSelection: String {
+        selection.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var trimmedFallback: String {
+        fallback.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Catalog entries plus the stored value even when the endpoint no longer lists it, so a
+    /// working selection is never silently dropped.
+    private var rows: [String] {
+        var list = options
+        if !trimmedSelection.isEmpty, !list.contains(trimmedSelection) {
+            list.insert(trimmedSelection, at: 0)
+        }
+        return list
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(NSLocalizedString(title, comment: "Title of the custom provider model picker"))
+                .font(.title3)
+
+            if rows.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(.orange)
+                    Text(
+                        status.isEmpty
+                            ? NSLocalizedString(
+                                "No models loaded yet. Load them from your endpoint under API Keys below.",
+                                comment: "Hint when the custom model list has not been loaded"
+                            )
+                            : status
+                    )
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                }
+                Button {
+                    reload()
+                } label: {
+                    Label(
+                        isLoading
+                            ? NSLocalizedString("Loading …", comment: "Custom model list button while loading")
+                            : NSLocalizedString("Load models now", comment: "Custom model list button"),
+                        systemImage: "arrow.clockwise"
+                    )
+                }
+                .disabled(isLoading)
+            } else {
+                Picker("", selection: $selection) {
+                    Text(
+                        String(
+                            format: NSLocalizedString(
+                                "Fallback model ID (“%@”)",
+                                comment: "Custom model picker row that clears the per-analysis model"
+                            ),
+                            trimmedFallback.isEmpty
+                                ? NSLocalizedString("not set", comment: "Placeholder when no custom model ID is set")
+                                : trimmedFallback
+                        )
+                    )
+                    .tag("")
+                    ForEach(rows, id: \.self) { id in
+                        Text(id).tag(id)
+                    }
+                }
+                .pickerStyle(.navigationLink)
+            }
+
+            Text(NSLocalizedString(hint, comment: "Hint under the custom model picker"))
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+        .padding(.vertical, 4)
     }
 }
 
