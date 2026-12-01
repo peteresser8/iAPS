@@ -75,13 +75,12 @@ jobs:
           FASTLANE_ISSUER_ID: ${{ secrets.FASTLANE_ISSUER_ID }}
           FASTLANE_KEY: ${{ secrets.FASTLANE_KEY }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-        # The Actions runner exports CI=true, and the Fastfile's `setup_ci if ENV['CI']` then
-        # creates a fastlane_tmp_keychain and makes it the default keychain, which removes the
-        # login keychain from the search list and breaks gh/git on this Mac. Unset it: match
-        # then imports the distribution cert into the login keychain, as it does on a Mac build.
-        run: |
-          unset CI
-          bundle _2.7.2_ exec fastlane build_iAPS
+        # CI=true is deliberate: it makes the Fastfile call setup_ci, so match imports the
+        # signing identity into a temporary keychain with a password fastlane knows. Importing
+        # into this Mac's login keychain fails from a background runner ("SecKeychainItemImport:
+        # User interaction is not allowed"). The last step restores the login keychain and
+        # removes the temporary one, so the Mac is not left in a broken keychain state.
+        run: bundle _2.7.2_ exec fastlane build_iAPS
 
       - name: Fastlane upload to TestFlight
         if: ${{ inputs.skip_upload == false && vars.SKIP_TESTFLIGHT_UPLOAD != 'true' }}
@@ -115,12 +114,13 @@ jobs:
           df -g . | tail -1
 
       - name: Restore the login keychain
-        # Safety net: whatever fastlane did with keychains, the next step on this Mac (gh, git,
-        # Keychain Access) expects the login keychain to be the default one.
+        # Whatever fastlane did with keychains, the next thing on this Mac (gh, git, Keychain
+        # Access) expects the login keychain to be present and default.
         if: always()
         run: |
           LOGIN="$HOME/Library/Keychains/login.keychain-db"
           security default-keychain -d user -s "$LOGIN" || true
           security list-keychains -d user -s "$LOGIN" /Library/Keychains/System.keychain || true
+          security delete-keychain "$HOME/Library/Keychains/fastlane_tmp_keychain-db" 2>/dev/null || true
           security default-keychain
           security list-keychains
