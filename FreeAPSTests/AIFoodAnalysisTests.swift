@@ -154,6 +154,36 @@ final class AIFoodAnalysisTests: XCTestCase {
         XCTAssertEqual(defaults.customAIModels, ["a", "b"])
     }
 
+    func testAnalysisJSONRecovery() throws {
+        // Prose and a code fence around the object, camelCase keys.
+        let chatty = """
+        Sure, here is the analysis:
+        ```json
+        {"imageType":"food_photo","foodItems":[{"name":"Toast","confidence":"high","carbsPer100":50}],"briefDescription":"Toast"}
+        ```
+        Let me know if you need anything else.
+        """
+        let recovered = try AIJSONRecovery.decode(chatty, as: AIAnalysisResult.self)
+        XCTAssertEqual(recovered.foodItems.first?.name, "Toast")
+        XCTAssertEqual(recovered.foodItems.first?.carbsPer100, 50)
+        XCTAssertEqual(recovered.briefDescription, "Toast")
+
+        // Only the food array.
+        let arrayOnly = "[{\"name\":\"Apple\",\"confidence\":\"high\",\"carbs_per_100\":14}]"
+        XCTAssertEqual(try AIJSONRecovery.decode(arrayOnly, as: AIAnalysisResult.self).foodItems.first?.name, "Apple")
+
+        // A reasoning object first, the real answer second.
+        let twoObjects = "{\"note\":\"thinking\"}\n{\"food_items\":[{\"name\":\"Egg\",\"confidence\":\"high\"}]}"
+        XCTAssertEqual(try AIJSONRecovery.decode(twoObjects, as: AIAnalysisResult.self).foodItems.first?.name, "Egg")
+
+        // Braces inside strings must not confuse the scanner.
+        let bracesInString = #"{"brief_description":"a {brace} in text","food_items":[{"name":"Soup","confidence":"low"}]}"#
+        XCTAssertEqual(try AIJSONRecovery.decode(bracesInString, as: AIAnalysisResult.self).foodItems.count, 1)
+
+        XCTAssertThrowsError(try AIJSONRecovery.decode("no json here", as: AIAnalysisResult.self))
+        XCTAssertEqual(AIJSONRecovery.excerpt(from: "a\nb\n", limit: 3), "a b")
+    }
+
     func testCustomEndpointValidation() {
         XCTAssertNotNil(CustomAIProtocol.validURL(" https://example.com/v1/messages ", apiKey: "key"))
         XCTAssertNotNil(CustomAIProtocol.validURL("http://localhost:8080/v1/chat/completions", apiKey: ""))

@@ -26,6 +26,9 @@ struct CustomAIProtocol: AIProviderProtocol {
 
     var numberOfRetries: Int { 1 }
 
+    private static let jsonOnlyInstruction =
+        "Reply with the JSON object only. No prose, no markdown, no code fences: the first character must be { and the last }."
+
     static func validURL(_ value: String, apiKey: String) -> URL? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let components = URLComponents(string: trimmed),
@@ -60,6 +63,8 @@ struct CustomAIProtocol: AIProviderProtocol {
 
         var content: [[String: Any]]
         var body: [String: Any] = ["model": model]
+        // Nothing on this path enforces the response schema, so ask for the bare object.
+        let prompt = prompt + "\n\n" + Self.jsonOnlyInstruction
         switch format {
         case .chatCompletions:
             content = [["type": "text", "text": prompt]]
