@@ -154,6 +154,33 @@ final class AIFoodAnalysisTests: XCTestCase {
         XCTAssertEqual(defaults.customAIModels, ["a", "b"])
     }
 
+    func testCustomProviderReadsStreamedAndArrayContent() throws {
+        let url = try XCTUnwrap(URL(string: "https://example.com/api"))
+        let provider = CustomAIProtocol(url: url, model: "model", apiKey: "k", format: .chatCompletions)
+
+        // Manifest streams chat.completion.chunk events even when stream: false is requested.
+        let sse = #"""
+        data: {"choices":[{"delta":{"role":"assistant"}}]}
+        data: {"choices":[{"delta":{"content":"{\"food_items\":"}}]}
+        data: {"choices":[{"delta":{"content":"[]}"}}]}
+        data: [DONE]
+        """#
+        XCTAssertEqual(
+            try provider.extractResponse(data: Data(sse.utf8), telemetryCallback: nil),
+            "{\"food_items\":[]}"
+        )
+
+        // Some gateways return the content as an array of parts.
+        let partsJSON =
+            #"{"choices":[{"message":{"content":[{"type":"text","text":"{\"food_items\":[]}"}]},"finish_reason":"stop"}]}"#
+        let parts = Data(partsJSON.utf8)
+        XCTAssertEqual(try provider.extractResponse(data: parts, telemetryCallback: nil), "{\"food_items\":[]}")
+
+        // A plain JSON body is unaffected.
+        let plain = Data(#"{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}"#.utf8)
+        XCTAssertEqual(try provider.extractResponse(data: plain, telemetryCallback: nil), "ok")
+    }
+
     func testAnalysisJSONRecovery() throws {
         // Prose and a code fence around the object, camelCase keys.
         let chatty = """

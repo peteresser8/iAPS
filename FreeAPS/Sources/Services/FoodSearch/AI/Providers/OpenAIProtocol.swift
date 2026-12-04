@@ -65,6 +65,9 @@ struct CustomAIProtocol: AIProviderProtocol {
         var body: [String: Any] = ["model": model]
         // Nothing on this path enforces the response schema, so ask for the bare object.
         let prompt = prompt + "\n\n" + Self.jsonOnlyInstruction
+        // Routers (Manifest's `auto`, for one) stream even when this is false, so the response
+        // path reassembles server-sent events as well.
+        body["stream"] = false
         switch format {
         case .chatCompletions:
             content = [["type": "text", "text": prompt]]
@@ -117,10 +120,18 @@ struct CustomAIProtocol: AIProviderProtocol {
             return try ClaudeProtocol(model: .defaultModel, apiKey: apiKey)
                 .extractResponse(data: data, telemetryCallback: telemetryCallback)
         case .chatCompletions:
+            if let streamed = Self.assembleStreamedContent(from: data) {
+                guard !streamed.isEmpty else { throw AIFoodAnalysisError.responseParsingFailed }
+                return streamed
+            }
             let response: CustomChatResponse
             do {
                 response = try JSONDecoder().decode(CustomChatResponse.self, from: data)
             } catch {
+                // Some gateways send the content as an array of parts instead of a string.
+                if let text = Self.messageText(from: data), !text.isEmpty {
+                    return text
+                }
                 debug(.service, "Failed to decode custom provider response: \(error)")
                 throw AIFoodAnalysisError.responseParsingFailed
             }
@@ -133,6 +144,56 @@ struct CustomAIProtocol: AIProviderProtocol {
             }
             return content
         }
+    }
+
+    /// Text of a `chat.completion.chunk` stream, or nil when `data` is not a server-sent event
+    /// stream. Gateways such as Manifest can stream even when `stream: false` was requested.
+    static func assembleStreamedContent(from data: Data) -> String? {
+        let body = String(decoding: data, as: UTF8.self)
+        guard body.contains("data:") || body.contains("event:") else { return nil }
+
+        var text = ""
+        var sawEvent = false
+        for line in body.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.hasPrefix("data:") else { continue }
+            sawEvent = true
+            let payload = String(trimmed.dropFirst("data:".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard payload != "[DONE]", !payload.isEmpty,
+                  let chunkData = payload.data(using: .utf8),
+                  let json = try? JSONSerialization.jsonObject(with: chunkData) as? [String: Any],
+                  let choices = json["choices"] as? [[String: Any]]
+            else { continue }
+            for choice in choices {
+                if let delta = choice["delta"] as? [String: Any] {
+                    text += Self.plainText(delta["content"]) ?? ""
+                }
+                if let message = choice["message"] as? [String: Any] {
+                    text += Self.plainText(message["content"]) ?? ""
+                }
+            }
+        }
+        guard sawEvent else { return nil }
+        return text
+    }
+
+    /// `choices[0].message.content` from any response shape, including content as an array of
+    /// parts.
+    private static func messageText(from data: Data) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let choices = json["choices"] as? [[String: Any]],
+              let message = choices.first?["message"] as? [String: Any]
+        else { return nil }
+        return plainText(message["content"])
+    }
+
+    private static func plainText(_ value: Any?) -> String? {
+        if let text = value as? String { return text }
+        if let parts = value as? [[String: Any]] {
+            let texts = parts.compactMap { $0["text"] as? String }
+            return texts.isEmpty ? nil : texts.joined()
+        }
+        return nil
     }
 }
 
