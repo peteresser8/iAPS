@@ -12,6 +12,9 @@ extension UserDefaults {
         case customAIModelImage = "com.loopkit.Loop.customAIModelImage"
         case customAIModelText = "com.loopkit.Loop.customAIModelText"
         case customAIModels = "com.loopkit.Loop.customAIModels"
+        case foodLogEnabled = "com.loopkit.Loop.foodLogEnabled"
+        case foodLogURL = "com.loopkit.Loop.foodLogURL"
+        case foodLogToken = "com.loopkit.Loop.foodLogToken"
         case customAIFormat = "com.loopkit.Loop.customAIFormat"
         case usdaAPIKey = "com.loopkit.Loop.usdaAPIKey"
         case textSearchProvider = "com.loopkit.Loop.textSearchProvider"
@@ -122,6 +125,22 @@ extension UserDefaults {
     var customAIFormat: CustomAIFormat {
         get { CustomAIFormat(rawValue: string(forKey: AIKey.customAIFormat.rawValue) ?? "") ?? .chatCompletions }
         set { set(newValue.rawValue, forKey: AIKey.customAIFormat.rawValue) }
+    }
+
+    /// Private food log: keeps calories and macros that Nightscout cannot store.
+    var foodLogEnabled: Bool {
+        get { bool(forKey: AIKey.foodLogEnabled.rawValue) }
+        set { set(newValue, forKey: AIKey.foodLogEnabled.rawValue) }
+    }
+
+    var foodLogURL: String {
+        get { string(forKey: AIKey.foodLogURL.rawValue) ?? "" }
+        set { set(newValue, forKey: AIKey.foodLogURL.rawValue) }
+    }
+
+    var foodLogToken: String {
+        get { string(forKey: AIKey.foodLogToken.rawValue) ?? "" }
+        set { set(newValue, forKey: AIKey.foodLogToken.rawValue) }
     }
 
     var textSearchProvider: TextSearchProvider {

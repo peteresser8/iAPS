@@ -97,6 +97,9 @@ extension AddCarbs {
             carbs = min(carbs, maxCarbs)
             id_ = UUID().uuidString
 
+            // Nightscout keeps only the carb grams; the private log keeps the whole meal.
+            FoodLogClient.upload(food, eatenAt: date ?? now)
+
             let carbsToStore = [CarbsEntry(
                 id: id_,
                 createdAt: now,

@@ -489,6 +489,7 @@
 		F2941FA92E78823C00A9DD5D /* AppGroupCGMPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2941FA82E78823C00A9DD5D /* AppGroupCGMPlugin.swift */; };
 		F29E5E352EE4711D00D2CBC0 /* OpenAIProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = F29E5E342EE4711D00D2CBC0 /* OpenAIProtocol.swift */; };
 		F2C2EEC12F5D123400A0AA7C /* CustomAIModelCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C2EEC02F5D123400A0AA7C /* CustomAIModelCatalog.swift */; };
+		F2C2EEC32F5D123400A0AA7C /* FoodLogClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C2EEC22F5D123400A0AA7C /* FoodLogClient.swift */; };
 		F29E5E372EE4724300D2CBC0 /* GeminiProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = F29E5E362EE4724300D2CBC0 /* GeminiProtocol.swift */; };
 		F29E5E392EE4726A00D2CBC0 /* ClaudeProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = F29E5E382EE4726A00D2CBC0 /* ClaudeProtocol.swift */; };
 		F29E5E3B2EE473F500D2CBC0 /* USDAFoodDataService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F29E5E3A2EE473F500D2CBC0 /* USDAFoodDataService.swift */; };
@@ -1210,6 +1211,7 @@
 		F2941FA82E78823C00A9DD5D /* AppGroupCGMPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupCGMPlugin.swift; sourceTree = "<group>"; };
 		F29E5E342EE4711D00D2CBC0 /* OpenAIProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenAIProtocol.swift; sourceTree = "<group>"; };
 		F2C2EEC02F5D123400A0AA7C /* CustomAIModelCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomAIModelCatalog.swift; sourceTree = "<group>"; };
+		F2C2EEC22F5D123400A0AA7C /* FoodLogClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodLogClient.swift; sourceTree = "<group>"; };
 		F29E5E362EE4724300D2CBC0 /* GeminiProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiProtocol.swift; sourceTree = "<group>"; };
 		F29E5E382EE4726A00D2CBC0 /* ClaudeProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeProtocol.swift; sourceTree = "<group>"; };
 		F29E5E3A2EE473F500D2CBC0 /* USDAFoodDataService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = USDAFoodDataService.swift; sourceTree = "<group>"; };
@@ -3005,6 +3007,7 @@
 				F2FA68852EE9061D00476D7B /* FoodAnalysisService.swift */,
 				F2FA688F2EEC538F00476D7B /* AIProviderClient.swift */,
 				F2C2EEC02F5D123400A0AA7C /* CustomAIModelCatalog.swift */,
+				F2C2EEC22F5D123400A0AA7C /* FoodLogClient.swift */,
 				F2C2EEAA2F5CCEFB00A0AA7C /* AIModel.swift */,
 				F2FA68872EE90B0F00476D7B /* AIPrompts.swift */,
 				F2FA688B2EE915A300476D7B /* ImageCompression.swift */,
@@ -3450,6 +3453,7 @@
 				F90692CF274B999A0037068D /* HealthKitDataFlow.swift in Sources */,
 				F29E5E352EE4711D00D2CBC0 /* OpenAIProtocol.swift in Sources */,
 				F2C2EEC12F5D123400A0AA7C /* CustomAIModelCatalog.swift in Sources */,
+				F2C2EEC32F5D123400A0AA7C /* FoodLogClient.swift in Sources */,
 				CE7CA3552A064973004BE681 /* ListStateIntent.swift in Sources */,
 				190141362CDB9D4B00ABD925 /* Token.swift in Sources */,
 				19F191DE2BE4F97F00F6297E /* SharingProvider.swift in Sources */,

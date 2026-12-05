@@ -21,6 +21,10 @@ struct FoodSearchSettingsView: View {
     @State private var isLoadingCustomModels: Bool = false
     @State private var customModelsStatus: String = ""
     @State private var customFormat: CustomAIFormat = .chatCompletions
+    @State private var foodLogEnabled: Bool = false
+    @State private var foodLogURL: String = ""
+    @State private var foodLogToken: String = ""
+    @State private var showFoodLogToken: Bool = false
     @State private var usdaKey: String = ""
 
     @State private var photoLibraryAuthStatus: PHAuthorizationStatus = .notDetermined
@@ -371,6 +375,28 @@ struct FoodSearchSettingsView: View {
                     }
 
                     Section(
+                        header: Text("Food Log"),
+                        footer: Text(
+                            "Optional. Each AI-analysed meal is also posted to your own food log, which keeps the calories, protein, fat, fibre and micronutrients that Nightscout has no fields for. Nothing is sent unless this is on."
+                        )
+                    ) {
+                        Toggle("Record meals to my food log", isOn: $foodLogEnabled)
+                        if foodLogEnabled {
+                            TextField("Food log URL (http://host:8787)", text: $foodLogURL)
+                                .keyboardType(.URL)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            APIKeyRow(
+                                label: "Food log token",
+                                hint: "The bearer token from the log's config.",
+                                placeholder: "Enter your food log token",
+                                text: $foodLogToken,
+                                isVisible: $showFoodLogToken
+                            )
+                        }
+                    }
+
+                    Section(
                         header: Text("Localization"),
                         footer: Text(
                             "Choose a specific language and region for AI output."
@@ -619,6 +645,9 @@ struct FoodSearchSettingsView: View {
         customModelImage = UserDefaults.standard.customAIModelImage
         customModelText = UserDefaults.standard.customAIModelText
         customModels = UserDefaults.standard.customAIModels
+        foodLogEnabled = UserDefaults.standard.foodLogEnabled
+        foodLogURL = UserDefaults.standard.foodLogURL
+        foodLogToken = UserDefaults.standard.foodLogToken
         customFormat = UserDefaults.standard.customAIFormat
         usdaKey = UserDefaults.standard.usdaAPIKey
 
@@ -648,6 +677,9 @@ struct FoodSearchSettingsView: View {
         UserDefaults.standard.setCustomModel(customModelImage, for: .image)
         UserDefaults.standard.setCustomModel(customModelText, for: .text)
         UserDefaults.standard.customAIFormat = customFormat
+        UserDefaults.standard.foodLogEnabled = foodLogEnabled
+        UserDefaults.standard.foodLogURL = foodLogURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.foodLogToken = foodLogToken.trimmingCharacters(in: .whitespacesAndNewlines)
         UserDefaults.standard.usdaAPIKey = usdaKey
 
         UserDefaults.standard.userPreferredLanguageForAI = preferredLanguage.isEmpty ? nil : preferredLanguage
