@@ -154,6 +154,22 @@ final class AIFoodAnalysisTests: XCTestCase {
         XCTAssertEqual(defaults.customAIModels, ["a", "b"])
     }
 
+    func testCustomEndpointBaseURLIsCompleted() {
+        func complete(_ string: String, _ format: CustomAIFormat) -> String? {
+            URL(string: string).map { CustomAIProtocol.requestURL(for: $0, format: format).absoluteString }
+        }
+        // Base URLs pasted from a dashboard are completed with the format's path.
+        XCTAssertEqual(complete("https://host/v1", .chatCompletions), "https://host/v1/chat/completions")
+        XCTAssertEqual(complete("https://host/v1/", .chatCompletions), "https://host/v1/chat/completions")
+        XCTAssertEqual(complete("https://host", .chatCompletions), "https://host/v1/chat/completions")
+        XCTAssertEqual(complete("https://host/v1", .anthropic), "https://host/v1/messages")
+        XCTAssertEqual(complete("https://host/v1", .responses), "https://host/v1/responses")
+        // A complete endpoint, or an unrecognised path, is left alone.
+        XCTAssertEqual(complete("https://host/v1/chat/completions", .chatCompletions), "https://host/v1/chat/completions")
+        XCTAssertEqual(complete("https://host/v1/messages", .anthropic), "https://host/v1/messages")
+        XCTAssertEqual(complete("https://host/custom/llm", .chatCompletions), "https://host/custom/llm")
+    }
+
     func testCustomProviderReadsStreamedAndArrayContent() throws {
         let url = try XCTUnwrap(URL(string: "https://example.com/api"))
         let provider = CustomAIProtocol(url: url, model: "model", apiKey: "k", format: .chatCompletions)
@@ -285,11 +301,12 @@ final class AIFoodAnalysisTests: XCTestCase {
         let truncated = Data(#"{"choices":[{"message":{"content":"partial"},"finish_reason":"length"}]}"#.utf8)
         XCTAssertThrowsError(try provider.extractResponse(data: truncated, telemetryCallback: nil))
 
-        // An unexpected shape says what arrived instead of a bare parse failure.
-        let html = Data("<html><body>502 Bad Gateway</body></html>".utf8)
+        // An HTML answer identifies itself as a web page and names the URL that was called.
+        let html = Data("<!DOCTYPE html><html><head><title>Sign in</title></head></html>".utf8)
         XCTAssertThrowsError(try provider.extractResponse(data: html, telemetryCallback: nil)) { error in
             let message = (error as? LocalizedError)?.errorDescription ?? "\(error)"
-            XCTAssertTrue(message.contains("502 Bad Gateway"), message)
+            XCTAssertTrue(message.contains("web page"), message)
+            XCTAssertTrue(message.contains("https://example.com/api"), message)
         }
         let error = Data(#"{"error":{"message":"invalid model"}}"#.utf8)
         let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 400, httpVersion: nil, headerFields: nil))

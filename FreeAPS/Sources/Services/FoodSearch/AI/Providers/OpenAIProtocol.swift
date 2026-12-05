@@ -24,6 +24,34 @@ struct CustomAIProtocol: AIProviderProtocol {
         ModelTimeoutsConfig(requestTimeoutInterval: 120, timeoutIntervalForRequest: 150, timeoutIntervalForResource: 180)
     }
 
+    /// The endpoint to call. A configured base URL — a bare host, or `/v1` as dashboards usually
+    /// show it — is completed with the format's path. Pasting the base URL is the mistake that
+    /// otherwise POSTs outside the API and receives a Cloudflare Access sign-in page.
+    var requestURL: URL {
+        Self.requestURL(for: url, format: format)
+    }
+
+    static func requestURL(for url: URL, format: CustomAIFormat) -> URL {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        let endpoint: [String] = switch format {
+        case .chatCompletions: ["chat", "completions"]
+        case .responses: ["responses"]
+        case .anthropic: ["messages"]
+        }
+        var parts = components.path.split(separator: "/").map(String.init)
+        let knownEndpoints: Set<String> = ["completions", "responses", "messages"]
+        if let last = parts.last, knownEndpoints.contains(last) { return url }
+        if parts.isEmpty {
+            parts = ["v1"] + endpoint
+        } else if let last = parts.last, last.range(of: "^v[0-9]+$", options: .regularExpression) != nil {
+            parts += endpoint
+        } else {
+            return url
+        }
+        components.path = "/" + parts.joined(separator: "/")
+        return components.url ?? url
+    }
+
     var numberOfRetries: Int { 1 }
 
     private static let jsonOnlyInstruction =
@@ -47,7 +75,7 @@ struct CustomAIProtocol: AIProviderProtocol {
         responseSchema _: AIResponseSchema?,
         telemetryCallback _: ((String) -> Void)?
     ) throws -> URLRequest {
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: requestURL)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if !apiKey.isEmpty {
@@ -123,7 +151,7 @@ struct CustomAIProtocol: AIProviderProtocol {
             if let streamed = Self.assembleStreamedContent(from: data) {
                 guard !streamed.isEmpty else {
                     throw AIFoodAnalysisError.customError(
-                        Self.unreadable("the event stream carried no text", data: data)
+                        unreadable("the event stream carried no text", data: data)
                     )
                 }
                 return streamed
@@ -138,36 +166,49 @@ struct CustomAIProtocol: AIProviderProtocol {
                 }
                 debug(.service, "Failed to decode custom provider response: \(error)")
                 throw AIFoodAnalysisError.customError(
-                    Self.unreadable("the answer was not a chat completion", data: data)
+                    unreadable("the answer was not a chat completion", data: data)
                 )
             }
             guard let choice = response.choices.first else {
-                throw AIFoodAnalysisError.customError(Self.unreadable("the answer held no choices", data: data))
+                throw AIFoodAnalysisError.customError(unreadable("the answer held no choices", data: data))
             }
             if choice.finish_reason == "length" {
                 throw AIFoodAnalysisError.customError("The custom provider response was cut off. Please try again.")
             }
             guard let content = choice.message.content, !content.isEmpty else {
-                throw AIFoodAnalysisError.customError(Self.unreadable("the answer held no text", data: data))
+                throw AIFoodAnalysisError.customError(unreadable("the answer held no text", data: data))
             }
             return content
         }
     }
 
     /// The user-readable reason plus the beginning of what actually arrived, so an unexpected
-    /// answer shape (a stream where a completion was expected, an empty body, an HTML error
-    /// page) identifies itself instead of saying "failed to parse".
-    private static func unreadable(_ reason: String, data: Data) -> String {
+    /// answer shape (a stream where a completion was expected, an empty body, a sign-in page)
+    /// identifies itself instead of saying "failed to parse".
+    private func unreadable(_ reason: String, data: Data) -> String {
         let text = String(decoding: data, as: UTF8.self)
             .replacingOccurrences(of: "\n", with: " ")
             .replacingOccurrences(of: "\r", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let lowered = text.lowercased()
+        if lowered.contains("<html") || lowered.contains("<!doctype") {
+            return String(
+                format: NSLocalizedString(
+                    "The endpoint answered with a web page, not the API (POST %@). Use the full API path, for example https://your-host/v1/chat/completions. A Cloudflare Access sign-in page here means the URL is outside the API route.",
+                    comment: "Error when the custom endpoint returns an HTML page instead of JSON"
+                ),
+                requestURL.absoluteString
+            )
+        }
+
         return String(
             format: NSLocalizedString(
-                "The custom provider's answer could not be read (%@). It was: “%@”",
+                "The custom provider's answer could not be read (%@). POST %@ returned: “%@”",
                 comment: "Error when a custom provider answer has an unexpected shape"
             ),
             reason,
+            requestURL.absoluteString,
             text.isEmpty
                 ? NSLocalizedString("(empty answer)", comment: "Shown when an AI answer is empty")
                 : String(text.prefix(160))

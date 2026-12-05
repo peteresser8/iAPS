@@ -323,6 +323,21 @@ struct FoodSearchSettingsView: View {
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                        // A base URL is completed with the format's path, so show what is actually
+                        // called: a URL outside the API answers with a web page, not JSON.
+                        if let endpoint = CustomAIProtocol.validURL(customURL, apiKey: customKey) {
+                            Text(
+                                String(
+                                    format: NSLocalizedString(
+                                        "Requests go to %@",
+                                        comment: "Shows the resolved custom endpoint URL"
+                                    ),
+                                    CustomAIProtocol.requestURL(for: endpoint, format: customFormat).absoluteString
+                                )
+                            )
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        }
                         TextField("Model ID (fallback for both analyses)", text: $customModel)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
