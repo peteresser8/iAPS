@@ -284,6 +284,13 @@ final class AIFoodAnalysisTests: XCTestCase {
         XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
         let truncated = Data(#"{"choices":[{"message":{"content":"partial"},"finish_reason":"length"}]}"#.utf8)
         XCTAssertThrowsError(try provider.extractResponse(data: truncated, telemetryCallback: nil))
+
+        // An unexpected shape says what arrived instead of a bare parse failure.
+        let html = Data("<html><body>502 Bad Gateway</body></html>".utf8)
+        XCTAssertThrowsError(try provider.extractResponse(data: html, telemetryCallback: nil)) { error in
+            let message = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+            XCTAssertTrue(message.contains("502 Bad Gateway"), message)
+        }
         let error = Data(#"{"error":{"message":"invalid model"}}"#.utf8)
         let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 400, httpVersion: nil, headerFields: nil))
         XCTAssertThrowsError(try provider.handleErrorResponse(httpResponse: response, data: error, telemetryCallback: nil))

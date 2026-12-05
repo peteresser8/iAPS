@@ -121,7 +121,11 @@ struct CustomAIProtocol: AIProviderProtocol {
                 .extractResponse(data: data, telemetryCallback: telemetryCallback)
         case .chatCompletions:
             if let streamed = Self.assembleStreamedContent(from: data) {
-                guard !streamed.isEmpty else { throw AIFoodAnalysisError.responseParsingFailed }
+                guard !streamed.isEmpty else {
+                    throw AIFoodAnalysisError.customError(
+                        Self.unreadable("the event stream carried no text", data: data)
+                    )
+                }
                 return streamed
             }
             let response: CustomChatResponse
@@ -133,17 +137,41 @@ struct CustomAIProtocol: AIProviderProtocol {
                     return text
                 }
                 debug(.service, "Failed to decode custom provider response: \(error)")
-                throw AIFoodAnalysisError.responseParsingFailed
+                throw AIFoodAnalysisError.customError(
+                    Self.unreadable("the answer was not a chat completion", data: data)
+                )
             }
-            guard let choice = response.choices.first else { throw AIFoodAnalysisError.responseParsingFailed }
+            guard let choice = response.choices.first else {
+                throw AIFoodAnalysisError.customError(Self.unreadable("the answer held no choices", data: data))
+            }
             if choice.finish_reason == "length" {
                 throw AIFoodAnalysisError.customError("The custom provider response was cut off. Please try again.")
             }
             guard let content = choice.message.content, !content.isEmpty else {
-                throw AIFoodAnalysisError.responseParsingFailed
+                throw AIFoodAnalysisError.customError(Self.unreadable("the answer held no text", data: data))
             }
             return content
         }
+    }
+
+    /// The user-readable reason plus the beginning of what actually arrived, so an unexpected
+    /// answer shape (a stream where a completion was expected, an empty body, an HTML error
+    /// page) identifies itself instead of saying "failed to parse".
+    private static func unreadable(_ reason: String, data: Data) -> String {
+        let text = String(decoding: data, as: UTF8.self)
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(
+            format: NSLocalizedString(
+                "The custom provider's answer could not be read (%@). It was: “%@”",
+                comment: "Error when a custom provider answer has an unexpected shape"
+            ),
+            reason,
+            text.isEmpty
+                ? NSLocalizedString("(empty answer)", comment: "Shown when an AI answer is empty")
+                : String(text.prefix(160))
+        )
     }
 
     /// Text of a `chat.completion.chunk` stream, or nil when `data` is not a server-sent event
