@@ -310,7 +310,28 @@ final class AIFoodAnalysisTests: XCTestCase {
         }
         let error = Data(#"{"error":{"message":"invalid model"}}"#.utf8)
         let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 400, httpVersion: nil, headerFields: nil))
-        XCTAssertThrowsError(try provider.handleErrorResponse(httpResponse: response, data: error, telemetryCallback: nil))
+        XCTAssertThrowsError(
+            try provider
+                .handleErrorResponse(httpResponse: response, data: error, telemetryCallback: nil)
+        ) { error in
+            let message = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+            XCTAssertTrue(message.contains("invalid model"), message)
+            XCTAssertTrue(message.contains("400"), message)
+        }
+
+        // A gateway failure names the URL, so a wrong endpoint URL is identifiable from the alert.
+        let badGateway = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 502, httpVersion: nil, headerFields: nil))
+        XCTAssertThrowsError(
+            try provider.handleErrorResponse(
+                httpResponse: badGateway,
+                data: Data("<html>502</html>".utf8),
+                telemetryCallback: nil
+            )
+        ) { error in
+            let message = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+            XCTAssertTrue(message.contains("502"), message)
+            XCTAssertTrue(message.contains("https://example.com/api"), message)
+        }
     }
 
     // MARK: - Live providers (integration)

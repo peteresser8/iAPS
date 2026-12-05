@@ -130,12 +130,55 @@ struct CustomAIProtocol: AIProviderProtocol {
             if httpResponse.statusCode == 429 {
                 throw AIFoodAnalysisError.rateLimitExceeded(provider: "Custom Provider")
             }
+            // Routers (Manifest, OpenRouter, LiteLLM) explain themselves in error.message.
             if let payload = try? JSONDecoder().decode(CustomErrorResponse.self, from: data),
                let message = payload.error?.message, !message.isEmpty
             {
-                throw AIFoodAnalysisError.customError("Custom provider rejected the request: \(message)")
+                throw AIFoodAnalysisError.customError(
+                    String(
+                        format: NSLocalizedString(
+                            "The custom provider rejected the request (HTTP %d from %@): %@",
+                            comment: "Error when the custom endpoint answers with an error and a message"
+                        ),
+                        httpResponse.statusCode,
+                        requestURL.absoluteString,
+                        message
+                    )
+                )
             }
-            throw AIFoodAnalysisError.apiError(httpResponse.statusCode)
+
+            let text = String(decoding: data, as: UTF8.self)
+                .replacingOccurrences(of: "\n", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+
+            // 502/503/504 with no JSON body is a proxy or tunnel failing, not the app making a
+            // malformed request, and the URL is what identifies which hop failed.
+            if [502, 503, 504].contains(httpResponse.statusCode) {
+                throw AIFoodAnalysisError.customError(
+                    String(
+                        format: NSLocalizedString(
+                            "The gateway answered HTTP %d for %@: the provider behind it did not respond. Check that this URL is the API endpoint and that the host is up.",
+                            comment: "Error when a gateway in front of the custom endpoint fails"
+                        ),
+                        httpResponse.statusCode,
+                        requestURL.absoluteString
+                    )
+                )
+            }
+
+            throw AIFoodAnalysisError.customError(
+                String(
+                    format: NSLocalizedString(
+                        "The custom provider answered HTTP %d from %@: “%@”",
+                        comment: "Error when the custom endpoint answers with an unexpected status"
+                    ),
+                    httpResponse.statusCode,
+                    requestURL.absoluteString,
+                    text
+                        .isEmpty ? NSLocalizedString("(empty body)", comment: "Shown when a response body is empty") :
+                        String(text.prefix(160))
+                )
+            )
         }
     }
 
