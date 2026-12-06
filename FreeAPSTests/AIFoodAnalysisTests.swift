@@ -467,3 +467,109 @@ final class AIFoodAnalysisTests: XCTestCase {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 }
+
+/// The meal body sent to the private food log: the numbers that later analysis reads back.
+/// A portion that is a count of servings must not be written as grams, or a beer becomes 1 g.
+final class FoodLogPayloadTests: XCTestCase {
+    func testMassBasedFoodWritesGramsAndNoServings() throws {
+        let food = FoodItemDetailed(
+            name: "Oats",
+            nutrition: .per100(values: [.carbs: 20, .protein: 5, .fat: 3], portionSize: 150),
+            standardServing: "bowl",
+            standardServingSize: 150,
+            units: .grams,
+            source: .aiPhoto
+        )
+
+        let item = try itemJSON(for: food)
+        XCTAssertEqual(item["grams"] as? Double, 150)
+        XCTAssertEqual(item["portion"] as? String, "150 g")
+        XCTAssertFalse(item.keys.contains("servings"), "a per-100 food is not a count of servings")
+        XCTAssertFalse(item.keys.contains("volume_ml"))
+        XCTAssertEqual(item["carbs"] as? Double, 30)
+        XCTAssertEqual(item["protein"] as? Double, 7.5)
+    }
+
+    func testServingCountAndServingSizeGiveRealGrams() throws {
+        let food = FoodItemDetailed(
+            name: "Tim Tam",
+            nutrition: .perServing(values: [.carbs: 8, .protein: 1], servingsMultiplier: 2),
+            standardServing: "biscuit",
+            standardServingSize: 18,
+            units: .grams,
+            source: .aiPhoto
+        )
+
+        let item = try itemJSON(for: food)
+        XCTAssertEqual(item["grams"] as? Double, 36, "two 18 g biscuits")
+        XCTAssertEqual(item["servings"] as? Double, 2)
+        XCTAssertEqual(item["portion"] as? String, "2 x biscuit")
+        XCTAssertEqual(item["carbs"] as? Double, 16)
+    }
+
+    func testServingWithNoKnownSizeWritesNoGrams() throws {
+        let food = FoodItemDetailed(
+            name: "Glass of Beer",
+            nutrition: .perServing(values: [.carbs: 15.3, .protein: 2.1], servingsMultiplier: 1),
+            standardServing: "glass",
+            units: .grams,
+            source: .aiPhoto
+        )
+
+        let item = try itemJSON(for: food)
+        XCTAssertFalse(item.keys.contains("grams"), "an unknown serving size must not become 1 g")
+        XCTAssertEqual(item["servings"] as? Double, 1)
+        XCTAssertEqual(item["portion"] as? String, "1 x glass")
+        XCTAssertEqual(item["carbs"] as? Double, 15.3)
+    }
+
+    func testServingWithNoDescriptionStillRecordsTheCount() throws {
+        let food = FoodItemDetailed(
+            name: "Soup",
+            nutrition: .perServing(values: [.carbs: 12], servingsMultiplier: 1),
+            units: .grams,
+            source: .aiPhoto
+        )
+
+        let item = try itemJSON(for: food)
+        XCTAssertEqual(item["servings"] as? Double, 1)
+        XCTAssertEqual(item["portion"] as? String, "1 serving")
+    }
+
+    func testVolumeBasedFoodWritesMillilitresNotGrams() throws {
+        let food = FoodItemDetailed(
+            name: "Milk",
+            nutrition: .per100(values: [.carbs: 5], portionSize: 250),
+            units: .milliliters,
+            source: .aiPhoto
+        )
+
+        let item = try itemJSON(for: food)
+        XCTAssertEqual(item["volume_ml"] as? Double, 250)
+        XCTAssertFalse(item.keys.contains("grams"))
+        XCTAssertEqual(item["portion"] as? String, "250 mL")
+    }
+
+    func testMealCarriesTheTimestampAndSource() throws {
+        let food = FoodItemDetailed(
+            name: "Apple",
+            nutrition: .per100(values: [.carbs: 14], portionSize: 100),
+            units: .grams,
+            source: .aiPhoto
+        )
+
+        let data = try XCTUnwrap(FoodLogClient.payload(for: food, eatenAt: Date(timeIntervalSince1970: 0)))
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(root["source"] as? String, "iAPS")
+        XCTAssertEqual(root["name"] as? String, "Apple")
+        XCTAssertEqual(root["eaten_at"] as? String, "1970-01-01T00:00:00Z")
+        XCTAssertEqual(root["kcal"] as? Double, 56, "14 g of carbohydrate is 56 kcal")
+    }
+
+    private func itemJSON(for food: FoodItemDetailed) throws -> [String: Any] {
+        let data = try XCTUnwrap(FoodLogClient.payload(for: food, eatenAt: Date(timeIntervalSince1970: 0)))
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let items = try XCTUnwrap(root["items"] as? [[String: Any]])
+        return try XCTUnwrap(items.first)
+    }
+}
